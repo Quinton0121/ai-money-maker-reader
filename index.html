@@ -600,6 +600,96 @@
     color: #FFFFFF;
   }
 
+  /* Cantonese Voice Reader Panel */
+  .audio-panel {
+    margin: 0 0 26px;
+    padding: 16px 20px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #EFF6FF 0%, #F0FDF4 100%);
+    border: 1px solid #BFDBFE;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .audio-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .audio-left, .audio-right {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .audio-play-btn {
+    height: 44px;
+    padding: 0 18px;
+    border-radius: 12px;
+    border: none;
+    background: var(--accent);
+    color: #FFFFFF;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+  }
+  .audio-play-btn:hover { background: var(--accent-hover); }
+  .audio-play-btn.playing { background: #059669; }
+  .audio-mini-btn {
+    height: 38px;
+    padding: 0 11px;
+    border-radius: 10px;
+    border: 1px solid #CBD5E1;
+    background: #FFFFFF;
+    color: var(--text-main);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .audio-mini-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .audio-mini-btn.active { background: var(--accent); border-color: var(--accent); color: #FFFFFF; }
+  .audio-select {
+    height: 38px;
+    padding: 0 10px;
+    border-radius: 10px;
+    border: 1px solid #CBD5E1;
+    background: #FFFFFF;
+    color: var(--text-main);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    max-width: 300px;
+  }
+  .audio-status-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+  .tts-progress-track {
+    width: 100%;
+    height: 6px;
+    background: #DBEAFE;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .tts-progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #2563EB, #10B981);
+    transition: width 0.25s ease;
+  }
+
   /* Article Typography (Big Font Light Theme) */
   .article-body {
     font-size: var(--font-size);
@@ -973,7 +1063,7 @@
 
   <div class="topbar-controls">
     <button class="btn" id="randomBtn" title="随机探索一章">🎲 随便看看</button>
-    <button class="btn" id="ttsBtn" title="语音朗读本章">🔊 朗读</button>
+    <button class="btn" id="ttsBtn" title="粤语/中文语音朗读本章">🎧 粤语朗读</button>
 
     <div class="font-group" title="调整字号">
       <button id="fontDecBtn">A−</button>
@@ -1041,6 +1131,32 @@
         <div class="toc-bar" id="tocBar"></div>
       </div>
 
+      <section class="audio-panel" aria-label="粤语语音朗读播放器">
+        <div class="audio-top">
+          <div class="audio-left">
+            <button type="button" class="audio-play-btn" id="audioPlayBtn">▶ 粤语朗读</button>
+            <button type="button" class="audio-mini-btn" id="audioStopBtn" title="停止">⏹ 停止</button>
+            <select id="audioSpeed" class="audio-select" title="播放语速">
+              <option value="0.8">0.8x</option>
+              <option value="1" selected>1.0x</option>
+              <option value="1.15">1.15x</option>
+              <option value="1.3">1.3x</option>
+              <option value="1.5">1.5x</option>
+              <option value="1.8">1.8x</option>
+            </select>
+            <button type="button" class="audio-mini-btn" id="autoNextBtn" title="读完自动连播下一章">🔁 自动连播</button>
+          </div>
+          <div class="audio-right">
+            <select id="voiceSelect" class="audio-select" title="选择粤语/中文语音"></select>
+          </div>
+        </div>
+        <div class="tts-progress-track"><div class="tts-progress-fill" id="ttsProgressFill"></div></div>
+        <div class="audio-status-row">
+          <span id="ttsStatusNote">优先自动选择广东话 (zh-HK) 语音（Edge / Safari / 手机自带自然粤语）</span>
+          <span id="ttsChunkLabel">就绪</span>
+        </div>
+      </section>
+
       <div class="article-body" id="articleBody"></div>
 
       <footer class="chapter-footer">
@@ -1073,7 +1189,10 @@ const state = {
   paper: "warm",
   readIds: new Set(),
   bookmarks: new Set(),
+  audioSpeed: 1,
+  autoNext: true,
   speaking: false,
+  paused: false,
 };
 
 // Load saved state
@@ -1083,6 +1202,8 @@ try {
   if (typeof saved.fontSize === "number") state.fontSize = Math.min(34, Math.max(16, saved.fontSize));
   if (typeof saved.wide === "boolean") state.wide = saved.wide;
   if (["warm", "white", "sage"].includes(saved.paper)) state.paper = saved.paper;
+  if (typeof saved.audioSpeed === "number") state.audioSpeed = saved.audioSpeed;
+  if (typeof saved.autoNext === "boolean") state.autoNext = saved.autoNext;
   if (Array.isArray(saved.readIds)) state.readIds = new Set(saved.readIds);
   if (Array.isArray(saved.bookmarks)) state.bookmarks = new Set(saved.bookmarks);
 } catch (e) {}
@@ -1094,6 +1215,8 @@ function saveState() {
       fontSize: state.fontSize,
       wide: state.wide,
       paper: state.paper,
+      audioSpeed: state.audioSpeed,
+      autoNext: state.autoNext,
       readIds: Array.from(state.readIds),
       bookmarks: Array.from(state.bookmarks),
     }));
@@ -1137,6 +1260,14 @@ const els = {
   scrollProgress: document.getElementById("scrollProgress"),
   backToTop: document.getElementById("backToTop"),
   toast: document.getElementById("toast"),
+  audioPlayBtn: document.getElementById("audioPlayBtn"),
+  audioStopBtn: document.getElementById("audioStopBtn"),
+  audioSpeed: document.getElementById("audioSpeed"),
+  autoNextBtn: document.getElementById("autoNextBtn"),
+  voiceSelect: document.getElementById("voiceSelect"),
+  ttsStatusNote: document.getElementById("ttsStatusNote"),
+  ttsChunkLabel: document.getElementById("ttsChunkLabel"),
+  ttsProgressFill: document.getElementById("ttsProgressFill"),
 };
 
 function showToast(msg) {
@@ -1261,22 +1392,181 @@ function renderSidebarList() {
   els.chapterList.appendChild(frag);
 }
 
-function stopSpeech() {
-  if ("speechSynthesis" in window) {
-    window.speechSynthesis.cancel();
-  }
-  state.speaking = false;
-  els.ttsBtn.classList.remove("active");
-  els.ttsBtn.textContent = "🔊 朗读";
+// --- Cantonese-First Browser Voice Reader (Chunked, No Cutoff, Auto-Next) ---
+let browserVoices = [];
+let ttsChunks = [];
+let ttsChunkIdx = 0;
+
+function populateVoices() {
+  if (!("speechSynthesis" in window)) return;
+  const voices = window.speechSynthesis.getVoices() || [];
+  if (!voices.length) return;
+  const score = v => {
+    const l = (v.lang || "").toLowerCase();
+    const n = (v.name || "").toLowerCase();
+    if (l.includes("zh-hk") || l.includes("yue") || n.includes("cantonese") || n.includes("hiugaai") || n.includes("hiumaan") || n.includes("wanlung") || n.includes("sin-ji")) return 0;
+    if (l.startsWith("zh-tw")) return 1;
+    if (l.startsWith("zh")) return 2;
+    return 3;
+  };
+  browserVoices = voices.slice().sort((a, b) => score(a) - score(b));
+  const prev = els.voiceSelect.value;
+  els.voiceSelect.innerHTML = browserVoices
+    .map((v, i) => `<option value="${i}">${escapeHtml(v.name)} (${escapeHtml(v.lang)})</option>`)
+    .join("");
+  if (prev && browserVoices[Number(prev)]) els.voiceSelect.value = prev;
+  else els.voiceSelect.value = "0";
+
+  const hasCantonese = browserVoices.some(v => score(v) === 0);
+  els.ttsStatusNote.textContent = hasCantonese
+    ? "✅ 已自动选定广东话 (zh-HK) 语音"
+    : "ℹ️ 当前浏览器未检测到粤语包，建议使用 Edge 或 Safari 自动获得自然广东话";
 }
 
-function openChapter(id, pushScroll = true) {
+if ("speechSynthesis" in window) {
+  populateVoices();
+  window.speechSynthesis.onvoiceschanged = populateVoices;
+}
+
+function updateTTSUI() {
+  const active = state.speaking && !state.paused;
+  els.audioPlayBtn.classList.toggle("playing", active);
+  els.ttsBtn.classList.toggle("active", state.speaking);
+  if (!state.speaking) {
+    els.audioPlayBtn.textContent = "▶ 粤语朗读";
+    els.ttsBtn.textContent = "🎧 粤语朗读";
+  } else if (state.paused) {
+    els.audioPlayBtn.textContent = "▶ 继续朗读";
+    els.ttsBtn.textContent = "▶ 继续";
+  } else {
+    els.audioPlayBtn.textContent = "⏸ 暂停朗读";
+    els.ttsBtn.textContent = "⏸ 暂停";
+  }
+}
+
+function stopSpeech() {
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  ttsChunks = [];
+  ttsChunkIdx = 0;
+  state.speaking = false;
+  state.paused = false;
+  els.ttsProgressFill.style.width = "0%";
+  els.ttsChunkLabel.textContent = "就绪";
+  updateTTSUI();
+}
+
+function speakNextChunk() {
+  if (!state.speaking || state.paused) return;
+  if (ttsChunkIdx >= ttsChunks.length) {
+    stopSpeech();
+    if (state.autoNext && !els.nextBtn.disabled) {
+      const navList = getFilteredChapters();
+      let idx = navList.findIndex(c => c.id === state.currentId);
+      const activeList = idx !== -1 ? navList : CHAPTERS;
+      if (idx === -1) idx = CHAPTERS.findIndex(c => c.id === state.currentId);
+      if (idx < activeList.length - 1) {
+        openChapter(activeList[idx + 1].id, true, true);
+      }
+    }
+    return;
+  }
+
+  const pct = Math.round(((ttsChunkIdx + 1) / ttsChunks.length) * 100);
+  els.ttsProgressFill.style.width = pct + "%";
+  els.ttsChunkLabel.textContent = `第 ${ttsChunkIdx + 1} / ${ttsChunks.length} 段 (${pct}%)`;
+
+  const u = new SpeechSynthesisUtterance(ttsChunks[ttsChunkIdx]);
+  const ch = chapterById.get(state.currentId);
+  if (ch && ch.id === "guide-en") {
+    u.lang = "en-US";
+  } else {
+    const sel = browserVoices[Number(els.voiceSelect.value)];
+    if (sel) { u.voice = sel; u.lang = sel.lang; }
+    else { u.lang = "zh-HK"; }
+  }
+  u.rate = state.audioSpeed;
+  u.onend = () => {
+    if (state.speaking && !state.paused) {
+      ttsChunkIdx++;
+      speakNextChunk();
+    }
+  };
+  u.onerror = () => stopSpeech();
+  window.speechSynthesis.speak(u);
+}
+
+function startSpeech() {
+  if (!("speechSynthesis" in window)) {
+    showToast("当前浏览器不支持语音朗读");
+    return;
+  }
+  const chapter = chapterById.get(state.currentId);
+  if (!chapter) return;
+  window.speechSynthesis.cancel();
+  const cleanText = (chapter.title + "。" + chapter.searchText).replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ");
+  const parts = cleanText.split(/([。！？；\n]+)/);
+  ttsChunks = [];
+  let buf = "";
+  for (let i = 0; i < parts.length; i++) {
+    buf += parts[i];
+    if (buf.length >= 90 || i === parts.length - 1) {
+      if (buf.trim()) ttsChunks.push(buf.trim());
+      buf = "";
+    }
+  }
+  ttsChunkIdx = 0;
+  state.speaking = true;
+  state.paused = false;
+  updateTTSUI();
+  speakNextChunk();
+}
+
+function togglePlayTTS() {
+  if (!state.speaking) {
+    startSpeech();
+  } else if (!state.paused) {
+    state.paused = true;
+    window.speechSynthesis.cancel();
+    updateTTSUI();
+  } else {
+    state.paused = false;
+    updateTTSUI();
+    speakNextChunk();
+  }
+}
+
+els.audioPlayBtn.addEventListener("click", togglePlayTTS);
+els.audioStopBtn.addEventListener("click", stopSpeech);
+els.audioSpeed.addEventListener("change", () => {
+  state.audioSpeed = Number(els.audioSpeed.value) || 1;
+  saveState();
+  showToast(`语速 ${state.audioSpeed}x`);
+  if (state.speaking && !state.paused) {
+    window.speechSynthesis.cancel();
+    speakNextChunk();
+  }
+});
+els.autoNextBtn.addEventListener("click", () => {
+  state.autoNext = !state.autoNext;
+  els.autoNextBtn.classList.toggle("active", state.autoNext);
+  saveState();
+  showToast(state.autoNext ? "已开启自动连播下一章 🔁" : "已关闭自动连播");
+});
+els.voiceSelect.addEventListener("change", () => {
+  if (state.speaking && !state.paused) {
+    window.speechSynthesis.cancel();
+    speakNextChunk();
+  }
+});
+
+function openChapter(id, pushScroll = true, autoplay = false) {
   const chapter = chapterById.get(id);
   if (!chapter) return;
 
   stopSpeech();
   state.currentId = id;
   saveState();
+  if (autoplay) setTimeout(startSpeech, 150);
 
   // Section label
   const secNames = {
@@ -1449,27 +1739,7 @@ els.randomBtn.addEventListener("click", () => {
   }
 });
 
-els.ttsBtn.addEventListener("click", () => {
-  if (!("speechSynthesis" in window)) {
-    showToast("当前浏览器不支持语音朗读");
-    return;
-  }
-  if (state.speaking) {
-    stopSpeech();
-    return;
-  }
-  const chapter = chapterById.get(state.currentId);
-  if (!chapter) return;
-  const utter = new SpeechSynthesisUtterance(chapter.title + "。" + chapter.searchText);
-  utter.lang = chapter.id === "guide-en" ? "en-US" : "zh-CN";
-  utter.rate = 1.05;
-  utter.onend = () => stopSpeech();
-  utter.onerror = () => stopSpeech();
-  state.speaking = true;
-  els.ttsBtn.classList.add("active");
-  els.ttsBtn.textContent = "⏹ 停止朗读";
-  window.speechSynthesis.speak(utter);
-});
+els.ttsBtn.addEventListener("click", togglePlayTTS);
 
 els.bookmarkBtn.addEventListener("click", toggleBookmark);
 els.markReadBtn.addEventListener("click", toggleRead);
@@ -1553,9 +1823,11 @@ if (window.innerWidth <= 1024) {
   document.body.classList.add("sidebar-collapsed");
 }
 applyAppearance();
+els.audioSpeed.value = String(state.audioSpeed);
+els.autoNextBtn.classList.toggle("active", state.autoNext);
 updateCounts();
 renderSidebarList();
-if (state.currentId) openChapter(state.currentId, false);
+if (state.currentId) openChapter(state.currentId, false, false);
 </script>
 </body>
 </html>
